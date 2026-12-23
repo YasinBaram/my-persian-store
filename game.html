@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dino Run - بازی دایناسور</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 15px;
+  background: #eaf5ff;
+  color: #203047;
+  font-family: Tahoma, sans-serif;
+  text-align: center;
+}
+
+h1 {
+  color: #1769e0;
+  font-size: 32px;
+}
+
+.game {
+  width: 100%;
+  max-width: 700px;
+  margin: 20px auto;
+  padding: 12px;
+  background: white;
+  border-radius: 18px;
+  box-shadow: 0 5px 20px #0001;
+}
+
+.info {
+  display: flex;
+  justify-content: space-around;
+  margin-bottom: 12px;
+  font-weight: bold;
+  font-size: 17px;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #dff3ff;
+  border-radius: 12px;
+  touch-action: manipulation;
+}
+
+button {
+  background: #1769e0;
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 14px 22px;
+  margin: 8px 4px;
+  font-size: 17px;
+  font-family: Tahoma, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:active {
+  transform: scale(0.96);
+}
+
+#message {
+  min-height: 28px;
+  margin: 12px;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🦖 Dino Run</h1>
+<p>از موانع بپر و رکورد بزن!</p>
+
+<div class="game">
+
+  <div class="info">
+    <span>امتیاز: <span id="score">۰</span></span>
+    <span>رکورد: <span id="best">۰</span></span>
+  </div>
+
+  <canvas id="gameCanvas" width="700" height="280"></canvas>
+
+  <div id="message">برای شروع دکمه را بزن!</div>
+
+  <button type="button" onclick="startGame()">
+    شروع بازی
+  </button>
+
+  <button type="button" onclick="jump()">
+    پرش 🦖
+  </button>
+
+</div>
+
+<script>
+"use strict";
+
+var canvas = document.getElementById("gameCanvas");
+var ctx = canvas.getContext("2d");
+
+var scoreText = document.getElementById("score");
+var bestText = document.getElementById("best");
+var message = document.getElementById("message");
+
+var ground = 230;
+
+var running = false;
+var gameOver = false;
+var frame = 0;
+var score = 0;
+var speed = 5;
+var best = 0;
+var animationId = null;
+
+var player;
+var obstacles = [];
+
+// خواندن رکورد
+try {
+  best = Number(localStorage.getItem("dinoBest")) || 0;
+} catch (e) {
+  best = 0;
+}
+
+bestText.textContent = best.toLocaleString("fa-IR");
+
+// آماده‌سازی بازی
+function resetGame() {
+  player = {
+    x: 65,
+    y: ground - 48,
+    width: 48,
+    height: 48,
+    velocity: 0,
+    jumping: false
+  };
+
+  obstacles = [];
+  score = 0;
+  speed = 5;
+  frame = 0;
+
+  scoreText.textContent = "۰";
+  message.textContent = "از موانع عبور کن!";
+}
+
+// رسم زمین
+function drawGround() {
+  ctx.fillStyle = "#b5d68b";
+  ctx.fillRect(0, ground, canvas.width, 50);
+
+  ctx.strokeStyle = "#6eaa58";
+  ctx.lineWidth = 3;
+
+  ctx.beginPath();
+  ctx.moveTo(0, ground);
+  ctx.lineTo(canvas.width, ground);
+  ctx.stroke();
+}
+
+// رسم دایناسور
+function drawPlayer() {
+  var x = player.x;
+  var y = player.y;
+
+  ctx.fillStyle = "#259b55";
+
+  ctx.fillRect(x + 5, y + 15, 32, 27);
+  ctx.fillRect(x + 24, y, 27, 24);
+
+  ctx.beginPath();
+  ctx.moveTo(x + 8, y + 23);
+  ctx.lineTo(x - 9, y + 35);
+  ctx.lineTo(x + 10, y + 34);
+  ctx.fill();
+
+  ctx.fillStyle = "white";
+  ctx.fillRect(x + 42, y + 5, 6, 6);
+
+  ctx.fillStyle = "#111";
+  ctx.fillRect(x + 45, y + 7, 3, 3);
+
+  ctx.fillStyle = "#177d43";
+
+  var movement = 0;
+
+  if (running && !player.jumping) {
+    movement = Math.sin(frame * 0.3) * 4;
+  }
+
+  ctx.fillRect(x + 10, y + 39, 9, 10 + movement);
+  ctx.fillRect(x + 28, y + 39, 9, 10 - movement);
+}
+
+// ساخت مانع
+function addObstacle() {
+  var height = 30 + Math.random() * 25;
+
+  obstacles.push({
+    x: canvas.width,
+    y: ground - height,
+    width: 25,
+    height: height
+  });
+}
+
+// رسم موانع
+function drawObstacles() {
+  ctx.fillStyle = "#b86b36";
+
+  for (var i = 0; i < obstacles.length; i++) {
+    var item = obstacles[i];
+
+    ctx.fillRect(
+      item.x,
+      item.y,
+      item.width,
+      item.height
+    );
+  }
+}
+
+// رسم صفحه
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // ابر
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.arc(120, 55, 18, 0, Math.PI * 2);
+  ctx.arc(145, 55, 24, 0, Math.PI * 2);
+  ctx.arc(170, 55, 18, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawGround();
+  drawObstacles();
+  drawPlayer();
+}
+
+// پرش
+function jump() {
+  if (!running) {
+    if (gameOver) {
+      return;
+    }
+
+    startGame();
+  }
+
+  if (!player.jumping) {
+    player.velocity = -14;
+    player.jumping = true;
+  }
+}
+
+// بررسی برخورد
+function checkCollision(item) {
+  var hitX =
+    player.x + player.width - 8 > item.x &&
+    player.x + 8 < item.x + item.width;
+
+  var hitY =
+    player.y + player.height - 5 > item.y;
+
+  return hitX && hitY;
+}
+
+// پایان بازی
+function finishGame() {
+  running = false;
+  gameOver = true;
+
+  if (score > best) {
+    best = score;
+
+    try {
+      localStorage.setItem("dinoBest", String(best));
+    } catch (e) {}
+
+    bestText.textContent = best.toLocaleString("fa-IR");
+  }
+
+  message.textContent =
+    "بازی تمام شد! امتیاز: " +
+    score.toLocaleString("fa-IR");
+
+  draw();
+}
+
+// به‌روزرسانی
+function update() {
+  frame++;
+
+  player.velocity += 0.7;
+  player.y += player.velocity;
+
+  if (player.y >= ground - player.height) {
+    player.y = ground - player.height;
+    player.velocity = 0;
+    player.jumping = false;
+  }
+
+  if (frame % 85 === 0) {
+    addObstacle();
+  }
+
+  for (var i = 0; i < obstacles.length; i++) {
+    obstacles[i].x -= speed;
+  }
+
+  obstacles = obstacles.filter(function(item) {
+    return item.x + item.width > 0;
+  });
+
+  speed += 0.001;
+  score++;
+
+  scoreText.textContent =
+    score.toLocaleString("fa-IR");
+
+  for (var j = 0; j < obstacles.length; j++) {
+    if (checkCollision(obstacles[j])) {
+      finishGame();
+      return;
+    }
+  }
+}
+
+// حلقه بازی
+function loop() {
+  if (!running) {
+    return;
+  }
+
+  update();
+  draw();
+
+  if (running) {
+    animationId = requestAnimationFrame(loop);
+  }
+}
+
+// شروع بازی
+function startGame() {
+  if (running) {
+    return;
+  }
+
+  if (animationId !== null) {
+    cancelAnimationFrame(animationId);
+  }
+
+  resetGame();
+
+  running = true;
+  gameOver = false;
+
+  animationId = requestAnimationFrame(loop);
+}
+
+// لمس صفحه بازی برای پرش
+canvas.addEventListener("click", jump);
+
+// نمایش اولیه
+resetGame();
+draw();
+
+</script>
+
+</body>
+</html>
